@@ -1,19 +1,23 @@
 import hashlib
 import os
 import secrets
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated
 
+import redis
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import Cookie, Depends, HTTPException, Response
 
+from services.cache import get_cache, set_cache
 from services.db import DbDep
 from services.models.base import now
 from services.models.sessions import UserSession
 from services.models.users import User
 
 COOKIE_NAME = "session"
+SESSION_CACHE_TTL = 60
 SESSION_LIFETIME = timedelta(days=int(os.getenv("SESSION_DAYS", "7")))
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
 
@@ -38,6 +42,14 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def session_cache_key(token_hash: str) -> str:
+    return f"session:{token_hash}"
+
+
+def seconds_left(session: UserSession) -> int:
+    return int((session.expires_at - now()).total_seconds())
+
+
 def start_session(db: DbDep, user_id: int, response: Response) -> None:
     token = secrets.token_urlsafe(32)
     db.add(UserSession(token_hash=hash_token(token), user_id=user_id, expires_at=now() + SESSION_LIFETIME))
@@ -50,18 +62,52 @@ def start_session(db: DbDep, user_id: int, response: Response) -> None:
 
 def end_session(db: DbDep, token: str | None, response: Response) -> int | None:
     session = db.get(UserSession, hash_token(token)) if token else None
-    if session and session.revoked_at is None:
-        session.revoked_at = now()
-        db.commit()
+    if session:
+        # O marcador vem antes do banco e dura o que resta da sessão: se o Redis falhar,
+        # o logout falha, em vez de deixar em cache uma sessão que continuaria aceita.
+        remaining = seconds_left(session)
+        if remaining > 0:
+            try:
+                set_cache(session_cache_key(session.token_hash), {"revoked": True}, ttl=remaining, required=True)
+            except redis.RedisError:
+                raise HTTPException(503, "Não foi possível sair agora. Tente novamente.")
+        if session.revoked_at is None:
+            session.revoked_at = now()
+            db.commit()
     response.delete_cookie(COOKIE_NAME)
     return session.user_id if session else None
 
 
-def get_current_user(db: DbDep, token: Annotated[str | None, Cookie(alias=COOKIE_NAME)] = None) -> User:
-    session = db.get(UserSession, hash_token(token)) if token else None
+@dataclass(frozen=True)
+class AuthUser:
+    id: int
+    username: str
+
+
+def get_current_user(db: DbDep, token: Annotated[str | None, Cookie(alias=COOKIE_NAME)] = None) -> AuthUser:
+    unauthorized = HTTPException(401, "Sessão inválida ou expirada.")
+    if not token:
+        raise unauthorized
+
+    token_hash = hash_token(token)
+    key = session_cache_key(token_hash)
+    cached = get_cache(key)
+    if cached is not None:
+        if cached.get("revoked"):
+            print('REVODADOOOOOO')
+            raise unauthorized
+        return AuthUser(id=cached["user_id"], username=cached["username"])
+
+    session = db.get(UserSession, token_hash)
     if not session or session.revoked_at or session.expires_at <= now():
-        raise HTTPException(401, "Sessão inválida ou expirada.")
-    return db.get(User, session.user_id)
+        raise unauthorized
+    user = db.get(User, session.user_id)
+
+    ttl = min(SESSION_CACHE_TTL, seconds_left(session))
+    if ttl > 0:
+        # only_if_missing: uma leitura atrasada não sobrescreve o marcador de um logout.
+        set_cache(key, {"user_id": user.id, "username": user.username}, ttl=ttl, only_if_missing=True)
+    return AuthUser(id=user.id, username=user.username)
 
 
-CurrentUser = Annotated[User, Depends(get_current_user)]
+CurrentUser = Annotated[AuthUser, Depends(get_current_user)]

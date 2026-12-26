@@ -6,9 +6,11 @@ from services.models.posts import Post
 from services.models.users import User
 from services.security import CurrentUser
 from services.request_log import log_request
+from services.cache import delete_cache_pattern, get_cache, set_cache
 
 from .schemas import PostIn, PostOut
 
+POSTS_CACHE_TTL = 60
 router = APIRouter(tags=["posts"])
 
 
@@ -22,6 +24,7 @@ def create_post(request: Request, data: PostIn, user: CurrentUser, db: DbDep):
     post = Post(author_id=user.id, content=data.content)
     db.add(post)
     db.commit()
+    delete_cache_pattern("posts:*")
     db.refresh(post)
     return to_output(post, user.username)
 
@@ -35,7 +38,16 @@ def list_posts(
     limit: int = Query(20, ge=1, le=50),
     before_id: int | None = Query(None, ge=1),
 ):
+    key = f"posts:limit={limit}:before={before_id}"
+    key = f"posts:limit={limit}:before={before_id}"
+    cached = get_cache(key)
+    if cached is not None:
+        return cached
+
     query = select(Post, User.username).join(User).order_by(col(Post.id).desc()).limit(limit)
     if before_id:
         query = query.where(Post.id < before_id)
-    return [to_output(post, author) for post, author in db.exec(query).all()]
+
+    posts = [to_output(post, author) for post, author in db.exec(query).all()]
+    set_cache(key, [post.model_dump(mode="json") for post in posts], ttl=POSTS_CACHE_TTL)
+    return posts

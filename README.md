@@ -1,6 +1,6 @@
 # rede-social-api
 
-**Projeto de estudo, ainda em desenvolvimento.** Base de uma API de rede social com FastAPI, PostgreSQL e autenticação por session token.
+**Projeto de estudo, ainda em desenvolvimento.** Base de uma API de rede social com FastAPI, PostgreSQL, Redis e autenticação por session token.
 
 O projeto foi baseado em outro que usava JWT. Aqui o foco passa a ser autenticação por session token.
 
@@ -19,10 +19,18 @@ uvicorn main:app --reload
 
 Documentação interativa em http://localhost:8000/docs.
 
-Banco criado antes de uma mudança de colunas precisa dos scripts de `sql/`, em ordem (podem ser repetidos):
+Banco criado antes de uma mudança de colunas precisa dos scripts numerados de `sql/`, em ordem (podem ser repetidos):
 
 ```bash
 docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U social -d social < sql/001_logs_request_details.sql
+```
+
+## Limpeza de registros antigos
+
+`sql/cleanup_old_records.sql` apaga sessões expiradas e logs com mais de 90 dias. Ainda não há agendamento; para rodar à mão:
+
+```bash
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U social -d social < sql/cleanup_old_records.sql
 ```
 
 ## Endpoints
@@ -37,7 +45,7 @@ docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U social -d social < sq
 
 ## Testes
 
-Com o PostgreSQL no ar (usam o banco `social_test`, criado se faltar):
+Com o PostgreSQL e o Redis no ar (usam o banco `social_test`, criado se faltar):
 
 ```bash
 python -m unittest discover -s tests -t . -p "*_test.py"
@@ -48,18 +56,20 @@ python -m unittest discover -s tests -t . -p "*_test.py"
 ```text
 main.py          aplicação e rotas
 routers/         um diretório por assunto (router e schemas)
-services/        banco, modelos, sessão e limite de requisições
+services/        banco, modelos, sessão, cache e limite de requisições
 tests/           testes de API
 ```
 
 ## Decisões
 
-- **Session token em vez de JWT:** a sessão é revogada na hora. O custo é uma consulta ao banco por requisição.
+- **Session token em vez de JWT:** a sessão é revogada na hora. O custo é consultar o estado da sessão (Redis ou banco) a cada requisição.
 - **Só o hash do token no banco:** quem ler a tabela não consegue usar as sessões.
 - **argon2 para senhas**, com verificação fictícia quando o usuário não existe.
 - **Cookie `HttpOnly` e `SameSite=Lax`:** se o front ficar em outro domínio, será preciso proteção CSRF e CORS.
 - **Paginação por `before_id`:** posts novos não deslocam as páginas já lidas.
 - **Log de requisição em sessão própria** (`log_request`, tabela `logs`): o registro sobrevive ao rollback da rota e uma falha no log não derruba a resposta. Grava query, path, body, IP e erro; senhas e tokens são mascarados.
+- **Cache do feed no Redis** (60 s, uma chave por `limit` e `before_id`): o feed é igual para todos. Publicar invalida as chaves, e com o Redis fora a rota lê do banco.
+- **Cache da sessão no Redis** (até 60 s, nunca além da expiração): o PostgreSQL é a fonte da verdade. O logout grava um marcador `revoked` antes de revogar no banco, e a leitura usa `SET NX` para não sobrescrevê-lo. Com o Redis fora, a autenticação lê do banco e o logout responde 503, para não deixar uma sessão revogada em cache. Revogar ou expirar uma sessão direto no banco leva até 60 s para valer. Quem escreve no Redis consegue forjar sessões: em produção, exija senha e TLS.
 
 ## Próximos passos
 
@@ -68,5 +78,5 @@ tests/           testes de API
 3. Seguir usuários e filtrar o feed.
 4. Curtidas, com uma por pessoa garantida pelo banco.
 5. Feed em tempo real com SSE.
-6. Redis no limite de requisições e no cache de sessão.
+6. Redis no limite de requisições.
 7. CI no GitHub Actions.

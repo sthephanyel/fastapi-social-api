@@ -24,12 +24,17 @@ def _create_database() -> None:
 
 
 _create_database()
-os.environ.update(DATABASE_URL=TEST_DATABASE_URL, COOKIE_SECURE="false", SESSION_DAYS="7")
+# Sempre o Redis local, no banco 15: o REDIS_URL do .env pode apontar para um servidor real.
+TEST_REDIS_URL = "redis://localhost:6382/15"
+os.environ.update(
+    DATABASE_URL=TEST_DATABASE_URL, REDIS_URL=TEST_REDIS_URL, COOKIE_SECURE="false", SESSION_DAYS="7"
+)
 
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlmodel import SQLModel  # noqa: E402
 
 from main import app  # noqa: E402
+from services.cache import delete_cache_pattern  # noqa: E402
 from services.db import engine  # noqa: E402
 from services.rate_limit import limiter  # noqa: E402
 
@@ -41,6 +46,8 @@ class ApiTestCase(unittest.TestCase):
         SQLModel.metadata.drop_all(engine)
         SQLModel.metadata.create_all(engine)
         limiter.reset()
+        delete_cache_pattern("posts:*")
+        delete_cache_pattern("session:*")
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
 
