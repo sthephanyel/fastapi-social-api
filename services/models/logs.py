@@ -4,7 +4,7 @@ from sqlmodel import Field, SQLModel
 
 from services.models.base import now, timestamp
 
-from sqlalchemy import Column, ForeignKey
+from sqlalchemy import JSON, Column, ForeignKey
 
 
 class Logs(SQLModel, table=True):
@@ -23,3 +23,8 @@ class Logs(SQLModel, table=True):
     status_code: int | None = Field(default=None, index=True)
     time_request: float | None = Field(default=None, index=True)
     client_type: str | None = Field(default=None, index=True)
+    query_params: dict | None = Field(default=None, sa_column=Column(JSON))
+    path_params: dict | None = Field(default=None, sa_column=Column(JSON))
+    body: dict | None = Field(default=None, sa_column=Column(JSON))
+    ip: str | None = Field(default=None, index=True)
+    error: str | None = Field(default=None)

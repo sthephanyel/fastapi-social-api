@@ -19,6 +19,12 @@ uvicorn main:app --reload
 
 Documentação interativa em http://localhost:8000/docs.
 
+Banco criado antes de uma mudança de colunas precisa dos scripts de `sql/`, em ordem (podem ser repetidos):
+
+```bash
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U social -d social < sql/001_logs_request_details.sql
+```
+
 ## Endpoints
 
 | Método | Rota | Precisa de sessão | O que faz |
@@ -53,7 +59,7 @@ tests/           testes de API
 - **argon2 para senhas**, com verificação fictícia quando o usuário não existe.
 - **Cookie `HttpOnly` e `SameSite=Lax`:** se o front ficar em outro domínio, será preciso proteção CSRF e CORS.
 - **Paginação por `before_id`:** posts novos não deslocam as páginas já lidas.
-- **Log de requisição em sessão própria** (`log_request`, tabela `logs`): o registro sobrevive ao rollback da rota e uma falha no log não derruba a resposta.
+- **Log de requisição em sessão própria** (`log_request`, tabela `logs`): o registro sobrevive ao rollback da rota e uma falha no log não derruba a resposta. Grava query, path, body, IP e erro; senhas e tokens são mascarados.
 
 ## Próximos passos
 

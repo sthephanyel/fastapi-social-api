@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from sqlmodel import col, select
 
 from services.db import DbDep
@@ -18,7 +18,7 @@ def to_output(post: Post, author: str) -> PostOut:
 
 @router.post("/posts", status_code=201, response_model=PostOut)
 @log_request
-def create_post(data: PostIn, user: CurrentUser, db: DbDep):
+def create_post(request: Request, data: PostIn, user: CurrentUser, db: DbDep):
     post = Post(author_id=user.id, content=data.content)
     db.add(post)
     db.commit()
@@ -29,6 +29,7 @@ def create_post(data: PostIn, user: CurrentUser, db: DbDep):
 @router.get("/posts", response_model=list[PostOut])
 @log_request
 def list_posts(
+    request: Request,
     user: CurrentUser,
     db: DbDep,
     limit: int = Query(20, ge=1, le=50),
