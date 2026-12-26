@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import Depends
 from sqlmodel import Session, SQLModel, create_engine
 
-from services import models  # noqa: F401  (registra as tabelas)
+from services.models import posts, sessions, users, logs  # noqa: F401  (registra as tabelas)
 
 engine = create_engine(os.environ["DATABASE_URL"], pool_pre_ping=True)
 

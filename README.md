@@ -53,6 +53,7 @@ tests/           testes de API
 - **argon2 para senhas**, com verificação fictícia quando o usuário não existe.
 - **Cookie `HttpOnly` e `SameSite=Lax`:** se o front ficar em outro domínio, será preciso proteção CSRF e CORS.
 - **Paginação por `before_id`:** posts novos não deslocam as páginas já lidas.
+- **Log de requisição em sessão própria** (`log_request`, tabela `logs`): o registro sobrevive ao rollback da rota e uma falha no log não derruba a resposta.
 
 ## Próximos passos
 

@@ -2,8 +2,10 @@ from fastapi import APIRouter, Query
 from sqlmodel import col, select
 
 from services.db import DbDep
-from services.models import Post, User
+from services.models.posts import Post
+from services.models.users import User
 from services.security import CurrentUser
+from services.request_log import log_request
 
 from .schemas import PostIn, PostOut
 
@@ -15,6 +17,7 @@ def to_output(post: Post, author: str) -> PostOut:
 
 
 @router.post("/posts", status_code=201, response_model=PostOut)
+@log_request
 def create_post(data: PostIn, user: CurrentUser, db: DbDep):
     post = Post(author_id=user.id, content=data.content)
     db.add(post)
@@ -24,6 +27,7 @@ def create_post(data: PostIn, user: CurrentUser, db: DbDep):
 
 
 @router.get("/posts", response_model=list[PostOut])
+@log_request
 def list_posts(
     user: CurrentUser,
     db: DbDep,

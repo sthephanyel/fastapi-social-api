@@ -4,7 +4,8 @@ from tests.base import ApiTestCase, engine
 
 from sqlmodel import Session, select
 
-from services.models import UserSession, now
+from services.models.base import now
+from services.models.sessions import UserSession
 
 
 class AuthTest(ApiTestCase):

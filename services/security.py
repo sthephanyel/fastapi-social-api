@@ -9,7 +9,9 @@ from argon2.exceptions import VerifyMismatchError
 from fastapi import Cookie, Depends, HTTPException, Response
 
 from services.db import DbDep
-from services.models import User, UserSession, now
+from services.models.base import now
+from services.models.sessions import UserSession
+from services.models.users import User
 
 COOKIE_NAME = "session"
 SESSION_LIFETIME = timedelta(days=int(os.getenv("SESSION_DAYS", "7")))
@@ -46,12 +48,13 @@ def start_session(db: DbDep, user_id: int, response: Response) -> None:
     )
 
 
-def end_session(db: DbDep, token: str | None, response: Response) -> None:
+def end_session(db: DbDep, token: str | None, response: Response) -> int | None:
     session = db.get(UserSession, hash_token(token)) if token else None
     if session and session.revoked_at is None:
         session.revoked_at = now()
         db.commit()
     response.delete_cookie(COOKIE_NAME)
+    return session.user_id if session else None
 
 
 def get_current_user(db: DbDep, token: Annotated[str | None, Cookie(alias=COOKIE_NAME)] = None) -> User:
