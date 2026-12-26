@@ -94,7 +94,6 @@ def get_current_user(db: DbDep, token: Annotated[str | None, Cookie(alias=COOKIE
     cached = get_cache(key)
     if cached is not None:
         if cached.get("revoked"):
-            print('REVODADOOOOOO')
             raise unauthorized
         return AuthUser(id=cached["user_id"], username=cached["username"])
 
