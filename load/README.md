@@ -16,6 +16,8 @@ Pare antes o `uvicorn` de desenvolvimento (`Ctrl+C`): os dois usam a porta 8000.
 ./load/start_api.sh
 ```
 
+`WORKERS` define quantos processos da API sobem (padrão: 1): `WORKERS=4 ./load/start_api.sh`. Cada processo tem o próprio pool de conexões (até 15). Para comparar, repita o mesmo teste com os dados limpos (passo 5) e nas mesmas condições: carregador ligado e máquina sem outras cargas.
+
 ### 3. Rodar o teste (terminal 2)
 
 ```bash

@@ -74,6 +74,7 @@ load/            teste de carga com k6 (ver load/README.md)
 - **Nenhuma conexão fica presa entre a autenticação e a rota:** `get_current_user` fecha a sessão antes de retornar. São até 40 threads para 15 conexões: segurar a conexão enquanto se espera uma thread travava a API sob carga (500 após 30 s).
 - **Cache do feed no Redis** (60 s, uma chave por `limit` e `before_id`): o feed é igual para todos. A chave leva um número de versão (`posts:version`): publicar só o incrementa (`INCR`), sem varrer o Redis com `SCAN`, e as chaves antigas expiram sozinhas. Com o Redis fora a rota lê do banco.
 - **Cache da sessão no Redis** (até 60 s, nunca além da expiração): o PostgreSQL é a fonte da verdade. O logout grava um marcador `revoked` antes de revogar no banco, e a leitura usa `SET NX` para não sobrescrevê-lo. Com o Redis fora, a autenticação lê do banco e o logout responde 503, para não deixar uma sessão revogada em cache. Revogar ou expirar uma sessão direto no banco leva até 60 s para valer. Quem escreve no Redis consegue forjar sessões: em produção, exija senha e TLS.
+- **Limite de requisições no Redis** (5 por minuto em `register` e `login`, por IP): com o contador na memória, cada processo da API teria o seu, e 4 processos aceitariam até 20. Com o Redis fora, volta a contar em memória, para o login não parar. Atrás de um proxy, o `uvicorn` precisa receber o IP real do cliente, senão todos dividem o mesmo limite.
 
 ## Próximos passos
 
@@ -82,5 +83,4 @@ load/            teste de carga com k6 (ver load/README.md)
 3. Seguir usuários e filtrar o feed.
 4. Curtidas, com uma por pessoa garantida pelo banco.
 5. Feed em tempo real com SSE.
-6. Redis no limite de requisições.
-7. CI no GitHub Actions.
+6. CI no GitHub Actions.

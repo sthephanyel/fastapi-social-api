@@ -16,4 +16,5 @@ export REDIS_URL=redis://localhost:6382/1
 export COOKIE_SECURE=false
 export RATE_LIMIT_ENABLED=false
 
-exec .venv/bin/uvicorn main:app --port 8000
+# Processos da API. Para comparar: WORKERS=4 ./load/start_api.sh
+exec .venv/bin/uvicorn main:app --port 8000 --workers "${WORKERS:-1}"
