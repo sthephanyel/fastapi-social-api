@@ -19,6 +19,8 @@ uvicorn main:app --reload
 
 Documentação interativa em http://localhost:8000/docs.
 
+Para um front chamar a API pelo navegador, informe a origem dele em `WEB_APP_ORIGIN` no `.env` (padrão `http://localhost:3000`, sem `/` no final) e envie as chamadas com `credentials: "include"`, para o cookie de sessão ir junto. Em desenvolvimento, use `localhost` nos dois lados: misturar com `127.0.0.1` impede o envio do cookie.
+
 Banco criado antes de uma mudança de colunas precisa dos scripts numerados de `sql/`, em ordem (podem ser repetidos):
 
 ```bash
@@ -68,7 +70,8 @@ load/            teste de carga com k6 (ver load/README.md)
 - **Session token em vez de JWT:** a sessão é revogada na hora. O custo é consultar o estado da sessão (Redis ou banco) a cada requisição.
 - **Só o hash do token no banco:** quem ler a tabela não consegue usar as sessões.
 - **argon2 para senhas**, com verificação fictícia quando o usuário não existe.
-- **Cookie `HttpOnly` e `SameSite=Lax`:** se o front ficar em outro domínio, será preciso proteção CSRF e CORS.
+- **Cookie `HttpOnly` e `SameSite=Lax`:** funciona com o front no mesmo site da API. Em outro domínio o cookie não é enviado: seria preciso `SameSite=None` com proteção CSRF.
+- **CORS com uma única origem** (`WEB_APP_ORIGIN`): como o cookie vai junto, só o front informado pode ler as respostas no navegador; só `GET`, `POST` e `Content-Type` são liberados. CORS não impede chamadas fora do navegador (`curl`, Postman): quem protege os dados é a sessão.
 - **Paginação por `before_id`:** posts novos não deslocam as páginas já lidas.
 - **Log de requisição em sessão própria** (`log_request`, tabela `logs`): o registro sobrevive ao rollback da rota e uma falha no log não derruba a resposta. Grava query, path, body, IP e erro; senhas e tokens são mascarados. Antes de gravar, a conexão da rota é devolvida ao pool, para a requisição não ocupar duas.
 - **Nenhuma conexão fica presa entre a autenticação e a rota:** `get_current_user` fecha a sessão antes de retornar. São até 40 threads para 15 conexões: segurar a conexão enquanto se espera uma thread travava a API sob carga (500 após 30 s).
