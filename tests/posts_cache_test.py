@@ -35,6 +35,20 @@ class PostsCacheTest(ApiTestCase):
         self.publish("dois")
         self.assertEqual(self.feed(), ["dois", "um"])
 
+    def test_publishing_changes_version_without_scanning(self):
+        with patch.object(cache.redis_client, "scan_iter", side_effect=AssertionError("varreu o Redis")):
+            self.publish("um")
+            self.publish("dois")
+
+        self.assertEqual(cache.get_version("posts:version"), 2)
+
+    def test_late_write_of_old_list_is_not_served(self):
+        self.assertEqual(self.feed(), [])
+        self.publish("um")
+        cache.set_cache("posts:v0:limit=20:before=None", [], ttl=60)
+
+        self.assertEqual(self.feed(), ["um"])
+
     def test_each_page_has_its_own_key(self):
         self.publish("um")
         self.publish("dois")

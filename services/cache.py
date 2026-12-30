@@ -53,11 +53,26 @@ def delete_cache(key: str):
         logger.exception("Falha ao apagar cache (key=%s)", key)
 
 
+def get_version(key: str) -> Optional[int]:
+    """Versão atual de um grupo de chaves. None = Redis indisponível, não use o cache."""
+    try:
+        return int(redis_client.get(key) or 0)
+    except redis.RedisError:
+        logger.exception("Falha ao ler versão do cache (key=%s)", key)
+        return None
+
+
+def bump_version(key: str):
+    # Invalida o grupo com um comando só: as chaves antigas deixam de ser lidas e expiram pelo TTL.
+    try:
+        redis_client.incr(key)
+    except redis.RedisError:
+        logger.exception("Falha ao mudar versão do cache (key=%s)", key)
+
+
 def delete_cache_pattern(pattern: str):
-    # Pra invalidar listagens: uma escrita (ex.: publicar um post) deixa
-    # inválida toda combinação cacheada de página/filtro/ordenação daquele
-    # recurso, não uma chave só. scan_iter em vez de keys() -- não bloqueia
-    # o Redis inteiro enquanto varre (keys() é O(N) travando o servidor).
+    # Varre o Redis inteiro (scan_iter não o bloqueia, ao contrário de keys()).
+    # Hoje só os testes usam; para invalidar em rota, prefira bump_version.
     try:
         keys = list(redis_client.scan_iter(match=pattern))
         if keys:

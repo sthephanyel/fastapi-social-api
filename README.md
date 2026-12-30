@@ -72,7 +72,7 @@ load/            teste de carga com k6 (ver load/README.md)
 - **Paginação por `before_id`:** posts novos não deslocam as páginas já lidas.
 - **Log de requisição em sessão própria** (`log_request`, tabela `logs`): o registro sobrevive ao rollback da rota e uma falha no log não derruba a resposta. Grava query, path, body, IP e erro; senhas e tokens são mascarados. Antes de gravar, a conexão da rota é devolvida ao pool, para a requisição não ocupar duas.
 - **Nenhuma conexão fica presa entre a autenticação e a rota:** `get_current_user` fecha a sessão antes de retornar. São até 40 threads para 15 conexões: segurar a conexão enquanto se espera uma thread travava a API sob carga (500 após 30 s).
-- **Cache do feed no Redis** (60 s, uma chave por `limit` e `before_id`): o feed é igual para todos. Publicar invalida as chaves, e com o Redis fora a rota lê do banco.
+- **Cache do feed no Redis** (60 s, uma chave por `limit` e `before_id`): o feed é igual para todos. A chave leva um número de versão (`posts:version`): publicar só o incrementa (`INCR`), sem varrer o Redis com `SCAN`, e as chaves antigas expiram sozinhas. Com o Redis fora a rota lê do banco.
 - **Cache da sessão no Redis** (até 60 s, nunca além da expiração): o PostgreSQL é a fonte da verdade. O logout grava um marcador `revoked` antes de revogar no banco, e a leitura usa `SET NX` para não sobrescrevê-lo. Com o Redis fora, a autenticação lê do banco e o logout responde 503, para não deixar uma sessão revogada em cache. Revogar ou expirar uma sessão direto no banco leva até 60 s para valer. Quem escreve no Redis consegue forjar sessões: em produção, exija senha e TLS.
 
 ## Próximos passos
