@@ -76,7 +76,7 @@ def save_log(request: Request, kwargs: dict, status_code: int, elapsed: float, e
         )
         log_session.commit()
 
-
+# configurar alertas para FALHAS CRITICAS (telegram ou whatsapp)
 def log_request(func):
     """Registra a requisição na tabela `logs`. A rota precisa receber `request: Request`.
     Usa sessão própria (não a do endpoint) pra o log sobreviver mesmo se a transação
@@ -103,6 +103,10 @@ def log_request(func):
             raise
         finally:
             if request:
+                # Devolve a conexão da rota ao pool antes de o log pedir a dele.
+                if "db" in kwargs:
+                    kwargs["db"].close()
+                    
                 try:
                     save_log(request, kwargs, status_code, time.perf_counter() - started_at, error)
                 except Exception:

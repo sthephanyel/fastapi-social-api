@@ -101,12 +101,15 @@ def get_current_user(db: DbDep, token: Annotated[str | None, Cookie(alias=COOKIE
     if not session or session.revoked_at or session.expires_at <= now():
         raise unauthorized
     user = db.get(User, session.user_id)
+    auth_user = AuthUser(id=user.id, username=user.username)
 
     ttl = min(SESSION_CACHE_TTL, seconds_left(session))
     if ttl > 0:
         # only_if_missing: uma leitura atrasada não sobrescreve o marcador de um logout.
-        set_cache(key, {"user_id": user.id, "username": user.username}, ttl=ttl, only_if_missing=True)
-    return AuthUser(id=user.id, username=user.username)
+        set_cache(key, {"user_id": auth_user.id, "username": auth_user.username}, ttl=ttl, only_if_missing=True)
+    # Devolve a conexão ao pool: a rota ainda vai esperar uma thread livre para rodar.
+    db.close()
+    return auth_user
 
 
 CurrentUser = Annotated[AuthUser, Depends(get_current_user)]
