@@ -2,7 +2,7 @@ import os
 from typing import Annotated
 
 from fastapi import Depends
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session, create_engine
 
 from services.models import posts, sessions, users, logs  # noqa: F401  (registra as tabelas)
 
@@ -15,7 +15,3 @@ def get_db():
 
 
 DbDep = Annotated[Session, Depends(get_db)]
-
-
-def create_tables() -> None:
-    SQLModel.metadata.create_all(engine)

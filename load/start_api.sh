@@ -16,5 +16,8 @@ export REDIS_URL=redis://localhost:6382/1
 export COOKIE_SECURE=false
 export RATE_LIMIT_ENABLED=false
 
+# Cria ou atualiza as tabelas do banco de carga.
+.venv/bin/alembic upgrade head
+
 # Processos da API. Para comparar: WORKERS=4 ./load/start_api.sh
 exec .venv/bin/uvicorn main:app --port 8000 --workers "${WORKERS:-1}"

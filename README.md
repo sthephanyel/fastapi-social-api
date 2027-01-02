@@ -14,6 +14,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 docker compose up -d --wait
+alembic upgrade head
 uvicorn main:app --reload
 ```
 
@@ -21,11 +22,9 @@ Documentação interativa em http://localhost:8000/docs.
 
 Para um front chamar a API pelo navegador, informe a origem dele em `WEB_APP_ORIGIN` no `.env` (padrão `http://localhost:3000`, sem `/` no final) e envie as chamadas com `credentials: "include"`, para o cookie de sessão ir junto. Em desenvolvimento, use `localhost` nos dois lados: misturar com `127.0.0.1` impede o envio do cookie.
 
-Banco criado antes de uma mudança de colunas precisa dos scripts numerados de `sql/`, em ordem (podem ser repetidos):
+## Migrações (Alembic)
 
-```bash
-docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U social -d social < sql/001_logs_request_details.sql
-```
+A estrutura do banco é criada e alterada só por migrações. Depois de clonar ou dar `git pull`, rode `alembic upgrade head`. Função, comandos e cuidados em [migrations/README.md](migrations/README.md).
 
 ## Limpeza de registros antigos
 
@@ -63,12 +62,14 @@ Teste de carga com k6, com gráficos: passo a passo em [load/README.md](load/REA
 main.py          aplicação e rotas
 routers/         um diretório por assunto (router e schemas)
 services/        banco, modelos, sessão, cache e limite de requisições
+migrations/      migrações do banco (Alembic)
 tests/           testes de API
 load/            teste de carga com k6 (ver load/README.md)
 ```
 
 ## Decisões
 
+- **Alembic em vez de `create_all`:** `create_all` só cria tabela nova, sem alterar as existentes. A migração é um passo separado do início da API, para vários workers não alterarem o banco ao mesmo tempo. `tests/migrations_test.py` falha se um model mudar sem migração.
 - **Session token em vez de JWT:** a sessão é revogada na hora. O custo é consultar o estado da sessão (Redis ou banco) a cada requisição.
 - **Só o hash do token no banco:** quem ler a tabela não consegue usar as sessões.
 - **argon2 para senhas**, com verificação fictícia quando o usuário não existe.
@@ -83,8 +84,7 @@ load/            teste de carga com k6 (ver load/README.md)
 
 ## Próximos passos
 
-1. Migrações com Alembic (hoje `create_all` não altera tabelas existentes).
-2. Seguir usuários e filtrar o feed.
-3. Curtidas, com uma por pessoa garantida pelo banco.
-4. Feed em tempo real com SSE.
-5. CI no GitHub Actions.
+1. Seguir usuários e filtrar o feed.
+2. Curtidas, com uma por pessoa garantida pelo banco.
+3. Feed em tempo real com SSE.
+4. CI no GitHub Actions.

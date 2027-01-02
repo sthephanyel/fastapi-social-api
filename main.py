@@ -1,5 +1,4 @@
 import os
-from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 
@@ -12,17 +11,10 @@ from slowapi.errors import RateLimitExceeded  # noqa: E402
 
 from routers.auth.router import router as auth_router  # noqa: E402
 from routers.posts.router import router as posts_router  # noqa: E402
-from services.db import create_tables  # noqa: E402
 from services.rate_limit import limiter  # noqa: E402
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    create_tables()
-    yield
-
-
-app = FastAPI(title="Rede Social API", lifespan=lifespan)
+app = FastAPI(title="Rede Social API")
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
