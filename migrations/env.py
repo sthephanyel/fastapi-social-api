@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlmodel import SQLModel
 
-from services.models import logs, posts, sessions, users  # noqa: F401  (registra as tabelas)
+from services.models import logs, posts, sessions, users, follows  # noqa: F401  (registra as tabelas)
 
 load_dotenv()
 

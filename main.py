@@ -11,6 +11,7 @@ from slowapi.errors import RateLimitExceeded  # noqa: E402
 
 from routers.auth.router import router as auth_router  # noqa: E402
 from routers.posts.router import router as posts_router  # noqa: E402
+from routers.follows.router import router as follows_router  # noqa: E402
 from services.rate_limit import limiter  # noqa: E402
 
 
@@ -30,3 +31,4 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(posts_router)
+app.include_router(follows_router)
