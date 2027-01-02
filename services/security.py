@@ -9,6 +9,7 @@ import redis
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import Cookie, Depends, HTTPException, Response
+from sqlmodel import col, select
 
 from services.cache import get_cache, set_cache
 from services.db import DbDep
@@ -60,22 +61,46 @@ def start_session(db: DbDep, user_id: int, response: Response) -> None:
     )
 
 
+def mark_revoked(session: UserSession) -> None:
+    # O marcador vem antes do banco e dura o que resta da sessão: se o Redis falhar,
+    # o logout falha, em vez de deixar em cache uma sessão que continuaria aceita.
+    remaining = seconds_left(session)
+    if remaining > 0:
+        try:
+            set_cache(session_cache_key(session.token_hash), {"revoked": True}, ttl=remaining, required=True)
+        except redis.RedisError:
+            raise HTTPException(503, "Não foi possível sair agora. Tente novamente.")
+
+
 def end_session(db: DbDep, token: str | None, response: Response) -> int | None:
     session = db.get(UserSession, hash_token(token)) if token else None
     if session:
-        # O marcador vem antes do banco e dura o que resta da sessão: se o Redis falhar,
-        # o logout falha, em vez de deixar em cache uma sessão que continuaria aceita.
-        remaining = seconds_left(session)
-        if remaining > 0:
-            try:
-                set_cache(session_cache_key(session.token_hash), {"revoked": True}, ttl=remaining, required=True)
-            except redis.RedisError:
-                raise HTTPException(503, "Não foi possível sair agora. Tente novamente.")
+        mark_revoked(session)
         if session.revoked_at is None:
             session.revoked_at = now()
             db.commit()
     response.delete_cookie(COOKIE_NAME)
     return session.user_id if session else None
+
+
+def end_all_sessions(db: DbDep, user_id: int, current_token: str, response: Response) -> None:
+    sessions = db.exec(
+        select(UserSession).where(
+            UserSession.user_id == user_id,
+            col(UserSession.revoked_at).is_(None),
+            UserSession.expires_at > now(),
+        )
+    ).all()
+    # A sessão atual fica por último: se o Redis falhar no meio, ela continua
+    # válida e o usuário consegue repetir o pedido.
+    current_hash = hash_token(current_token)
+    for session in sorted(sessions, key=lambda item: item.token_hash == current_hash):
+        mark_revoked(session)
+    revoked_at = now()
+    for session in sessions:
+        session.revoked_at = revoked_at
+    db.commit()
+    response.delete_cookie(COOKIE_NAME)
 
 
 @dataclass(frozen=True)

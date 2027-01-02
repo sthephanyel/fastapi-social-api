@@ -7,7 +7,15 @@ from sqlmodel import select
 from services.db import DbDep
 from services.models.users import User
 from services.rate_limit import limiter
-from services.security import COOKIE_NAME, end_session, hash_password, start_session, verify_password
+from services.security import (
+    COOKIE_NAME,
+    CurrentUser,
+    end_all_sessions,
+    end_session,
+    hash_password,
+    start_session,
+    verify_password,
+)
 from services.request_log import log_request
 
 from .schemas import Credentials, UserOut
@@ -46,3 +54,21 @@ def login(request: Request, data: Credentials, response: Response, db: DbDep):
 @log_request
 def logout(request: Request, response: Response, db: DbDep, token: Annotated[str | None, Cookie(alias=COOKIE_NAME)] = None):
     request.state.user_id = end_session(db, token, response)
+
+
+@router.post("/logout/all", status_code=204)
+@log_request
+def logout_all(
+    request: Request,
+    response: Response,
+    user: CurrentUser,
+    db: DbDep,
+    token: Annotated[str, Cookie(alias=COOKIE_NAME)],
+):
+    end_all_sessions(db, user.id, token, response)
+
+
+@router.get("/me", response_model=UserOut)
+@log_request
+def me(request: Request, user: CurrentUser):
+    return user
