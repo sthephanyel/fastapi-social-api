@@ -1,6 +1,5 @@
-from fastapi import APIRouter, Query, Request, HTTPException
+from fastapi import APIRouter, Request, HTTPException
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import select
 
 from services.db import DbDep
 from services.models.users import User
@@ -13,7 +12,7 @@ from .schemas import FollowsIn, FollowsOut
 router = APIRouter(tags=["follows"])
 
 
-@router.post("/follow", response_model=FollowsOut)
+@router.post("/follow", status_code=201, response_model=FollowsOut)
 @log_request
 def follow_user(
     request: Request,
@@ -35,6 +34,3 @@ def follow_user(
         raise HTTPException(409, "Você já segue este usuário")
 
     return FollowsOut(followee_id=data.followee_id, follow_msg=f"{user_followee.username} seguido.")
-
-
-

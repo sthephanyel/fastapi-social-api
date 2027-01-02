@@ -44,6 +44,7 @@ docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U social -d social < sq
 | POST | `/logout/all` | sim | revoga todas as sessões do usuário |
 | GET | `/me` | sim | devolve `id` e `username` de quem está logado |
 | POST | `/posts` | sim | publica um texto de até 500 caracteres |
+| POST | `/follow` | sim | segue o usuário informado em `followee_id` |
 | GET | `/posts` | sim | feed, do mais novo para o mais antigo (`limit`, `before_id`) |
 
 ## Testes
@@ -75,6 +76,7 @@ load/            teste de carga com k6 (ver load/README.md)
 - **argon2 para senhas**, com verificação fictícia quando o usuário não existe.
 - **Cookie `HttpOnly` e `SameSite=Lax`:** funciona com o front no mesmo site da API. Em outro domínio o cookie não é enviado: seria preciso `SameSite=None` com proteção CSRF.
 - **CORS com uma única origem** (`WEB_APP_ORIGIN`): como o cookie vai junto, só o front informado pode ler as respostas no navegador; só `GET`, `POST` e `Content-Type` são liberados. CORS não impede chamadas fora do navegador (`curl`, Postman): quem protege os dados é a sessão.
+- **Seguir é uma linha em `follows`** (`follower_id` segue `followee_id`): a chave primária composta impede seguir duas vezes (409). Seguir a si mesmo é barrado na rota (400).
 - **Paginação por `before_id`:** posts novos não deslocam as páginas já lidas.
 - **Log de requisição em sessão própria** (`log_request`, tabela `logs`): o registro sobrevive ao rollback da rota e uma falha no log não derruba a resposta. Grava query, path, body, IP e erro; senhas e tokens são mascarados. Antes de gravar, a conexão da rota é devolvida ao pool, para a requisição não ocupar duas.
 - **Nenhuma conexão fica presa entre a autenticação e a rota:** `get_current_user` fecha a sessão antes de retornar. São até 40 threads para 15 conexões: segurar a conexão enquanto se espera uma thread travava a API sob carga (500 após 30 s).
@@ -84,7 +86,7 @@ load/            teste de carga com k6 (ver load/README.md)
 
 ## Próximos passos
 
-1. Seguir usuários e filtrar o feed.
+1. Deixar de seguir e filtrar o feed por quem você segue.
 2. Curtidas, com uma por pessoa garantida pelo banco.
 3. Feed em tempo real com SSE.
 4. CI no GitHub Actions.
